@@ -1,5 +1,6 @@
 """Forward-only quote sampling. No broker actions or live setting writes."""
 import math
+from dataclasses import replace
 from collections import Counter
 from .entry_filter_research import filter_reason
 from .replay_backtest import _research_pipeline, _indicators
@@ -13,6 +14,18 @@ PROFILES={
     "session_utc06_18":("SESSION_OPENING_RANGE_BREAKOUT",.5,"utc06_18"),
 }
 VERSION="V15.3"
+# Paper-only regular LiteFinance gold sessions; include partial candles.
+# Regular schedule only; exceptional sessions require separate review.
+GOLD_SESSION_TIMEZONE="Europe/Helsinki"
+GOLD_SESSION_HOURS=tuple((day,1,0,23,59) for day in range(5))
+GAP_POLICY="LITEFINANCE_GOLD_REGULAR_SESSION_V1"
+
+def configure_paper_sessions(pipeline, config):
+    if config["symbol"] == "XAUUSD_l" and config["source"] == "ramon-command-ea-1":
+        pipeline.opportunities.config=replace(pipeline.opportunities.config,
+            session_timezone=GOLD_SESSION_TIMEZONE,session_hours=GOLD_SESSION_HOURS)
+    return pipeline
+
 
 def new_state(config, now):
     return dict(version=VERSION,mode="PAPER_ONLY",affects_orders=False,live_promotion=False,
@@ -120,6 +133,7 @@ def cycle(state,rows,quote,now):
         if spread>config["max_spread_points"]:
             reject(book,"PAPER_SPREAD_CAP");continue
         pipeline=_research_pipeline(setup,risk_percent=risk,isolated_risk_sensitivity=True,all_strategy_risk_research=True)
+        configure_paper_sessions(pipeline,config)
         close=bar["close"]
         market=dict(symbol=config["symbol"],timeframe="M15",decision_time=t+900,bars=rows,
             last_bar_closed=True,latest_bar_time=t,bid=quote["bid"],ask=quote["ask"],point=point,
@@ -156,8 +170,10 @@ def metrics(state):
     state["comparisons"]={k:state["books"][k]["metrics"]["net_pnl"]-state["books"][k.split("_")[0]+"_baseline"]["metrics"]["net_pnl"]
         for k in PROFILES if not k.endswith("_baseline")}
     state["mean_observed_spread_points"]=state["spread_sum"]/state["quote_samples"] if state["quote_samples"] else None
+    state["gap_policy"]=GAP_POLICY if state["config"]["symbol"]=="XAUUSD_l" and state["config"]["source"]=="ramon-command-ea-1" else "STRICT_ELAPSED_TIME"
     state["limitations"]=["Sampled quotes only; unobserved SL/TP touches may be missed. Not broker fills.",
         "Slippage and commission are modeled, not measured. No shared portfolio budget or actual margin.",
         "Pipelines reconstructed each decision; dedup state is not persistent as in historical replay.",
         "Exposure quote gaps latch new entries off; existing positions settle only on observed quotes. Start a new cohort after review.",
-        "Closed-bar gaps skip decisions; no historical backfill. Research profiles are fixed for the cohort."]
+        "Closed-bar gaps skip decisions; no historical backfill. Research profiles are fixed for the cohort.",
+        "Regular gold session gap policy is paper-only; exceptional holidays are not exempted. Verify symbol-specific hours in MT5. Policy change requires a fresh cohort for comparable statistics."]
