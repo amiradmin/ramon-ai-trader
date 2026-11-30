@@ -24,10 +24,10 @@ button.primary{background:var(--gold);color:#161b23;border:0;font-weight:700}lab
 <h2>Strategy backtest · selected date range</h2>
 <p class="muted researchNote">Runs the selected M15 SignalFlow strategy evaluators with independent virtual accounts. Historical spreads and broker specifications are not stored with OHLC, so fill in explicit test assumptions. Sources and broker symbols have different prices and execution conditions. Results are estimates; no live trades are placed. <strong>Prefilled numbers are illustrative, not verified broker specifications.</strong> Longer tests run in a separate research worker (up to 15,744 selected M15 candles including 256 warm-up bars). The interactive chart still displays at most 2,000 candles.</p>
 <div class="research">
-<label>From date (UTC)<input type="date" id="testStart" required value="2026-09-22"></label>
-<label>To date (UTC)<input type="date" id="testEnd" required value="2026-11-22"></label>
+<label>From date (UTC)<input type="date" id="testStart" required value="2024-02-01"></label>
+<label>To date (UTC)<input type="date" id="testEnd" required value="2024-07-31"></label>
 <label>Starting account balance<input type="number" id="testBalance" min="1" step="any" placeholder="e.g. 10000" required value="1000"></label>
-<label>Assumed spread (points)<input type="number" id="testSpread" min="0.00001" step="any" placeholder="Broker spread in points" required value="20"></label>
+<label>Assumed spread (points)<input type="number" id="testSpread" min="0.00001" step="any" placeholder="Broker spread in points" required value="42"></label>
 <label>Point<input type="number" id="testPoint" min="0.000001" step="any" placeholder="Broker symbol point" required value="0.01"></label>
 <label>Tick size<input type="number" id="testTickSize" min="0.000001" step="any" placeholder="Broker tick size" required value="0.01"></label>
 <label>Tick value (per lot)<input type="number" id="testTickValue" min="0.000001" step="any" placeholder="Account currency per tick" required value="1"></label>
@@ -39,15 +39,15 @@ button.primary{background:var(--gold);color:#161b23;border:0;font-weight:700}lab
 <label>Target reward/risk<input type="number" id="testTargetRatio" min="1.2" max="5" step="0.05" required value="1.25"></label>
 <label>Minimum opportunity score (0–1)<input type="number" id="testOpportunityScore" min="0" max="1" step="0.01" required value="0.55"></label>
 <label>Minimum entry quality (0–1)<input type="number" id="testEntryQuality" min="0" max="1" step="0.01" required value="0.55"></label>
-<label>Assumed slippage (points per side)<input type="number" id="testSlippage" min="0" max="10000" step="any" required value="0"></label>
-<label>Round-trip commission (account units per lot)<input type="number" id="testCommission" min="0" step="any" required value="0"></label>
+<label>Assumed slippage (points per side)<input type="number" id="testSlippage" min="0" max="10000" step="any" required value="5"></label>
+<label>Round-trip commission (account units per lot)<input type="number" id="testCommission" min="0" step="any" required value="5"></label>
 </div>
 <fieldset style="border:0;padding:0;margin:14px 0 0"><legend style="font-weight:700">Strategies to test</legend>
 <div class="strategyChoices" id="testStrategies">{% for setup in strategies %}<label><input type="checkbox" value="{{ setup }}"> {{ setup }}</label>{% endfor %}<label><input type="checkbox" value="FAST_SCALP"> FAST_SCALP · M1/M5</label></div>
 <small>These selections and tuning values affect only this historical test. M15 score, entry quality, risk and exit tuning apply to the seven M15 strategies. Fast Scalp is tested alone using its frozen M1/M5 policy; only symbol, source, dates, spread, point, tick size, slippage and commission apply. Its results are points per lot and R, not account profit. Historical costs and fills remain assumptions.</small>
 </fieldset>
 <div class="controls"><label><input id="compareBalances" type="checkbox"> Compare 1,000 and 10,000 virtual account units</label></div>
-<div class="controls"><button class="primary" id="runBacktest">Run strategy backtest</button><button id="exportBacktest" type="button" disabled>Download backtest result (JSON)</button><span id="backtestStatus" class="muted" role="status" aria-live="polite">Select a strategy and set dates and broker assumptions to begin.</span></div>
+<div class="controls"><button type="button" id="tensorflowPreset">TensorFlow research preset (Feb–Jul 2024)</button><button class="primary" id="runBacktest">Run strategy backtest</button><button id="exportBacktest" type="button" disabled>Download backtest result (JSON)</button><span id="backtestStatus" class="muted" role="status" aria-live="polite">Select a strategy and set dates and broker assumptions to begin.</span></div>
 <div id="backtestResults" class="researchResults">
 <div id="scalpResults" style="display:none" role="region" aria-label="Fast Scalp research results"></div>
 <div id="m15Results">
@@ -510,6 +510,7 @@ async function runBacktest(){
  const params=new URLSearchParams({symbol:el("symbol").value.trim(),source:el("source").textContent.replace(/^Source:\s*/,"").trim(),start:el("testStart").value,end:el("testEnd").value});
  for(const [key,id] of Object.entries(ids)){const field=el(id);if(!field.value||!field.checkValidity()){el("backtestStatus").textContent="Enter valid "+key+" before running.";field.focus();return}params.set(key,field.value)}
  if(!params.get("start")||!params.get("end")){el("backtestStatus").textContent="Select both From and To dates.";return}
+ if(params.get("start")>params.get("end")){el("backtestStatus").textContent="From date must not be after To date.";return}
  const selected=[...document.querySelectorAll("#testStrategies input:checked")].map(input=>input.value);
  if(!selected.length){el("backtestStatus").textContent="Select at least one strategy to test.";return}
  for(const setup of selected)params.append("setups",setup);
@@ -557,6 +558,16 @@ document.querySelectorAll("#testStrategies input").forEach(input=>input.addEvent
  clearBacktest();render();el("backtestStatus").textContent=scalp?"Fast Scalp uses M1/M5 and reports points per lot and R.":"Test inputs changed. Run a new backtest to see results.";
 }));
 document.querySelectorAll("#testRiskPercent, #testStopBuffer, #testTargetRatio, #testOpportunityScore, #testEntryQuality, #testSlippage, #testCommission").forEach(input=>input.addEventListener("change",()=>{clearBacktest();render();el("backtestStatus").textContent="Test inputs changed. Run a new backtest to see results."; }));
+el("tensorflowPreset").addEventListener("click",()=>{
+ if(loading||el("runBacktest").disabled)return;
+ const values={testStart:"2024-02-01",testEnd:"2024-07-31",testBalance:"1000",testSpread:"42",testRiskPercent:"0.5",testSlippage:"5",testCommission:"5",testPoint:"0.01",testTickSize:"0.01",testTickValue:"1",testMinLot:"0.01",testMaxLot:"100",testLotStep:"0.01",testStopBuffer:"0.25",testTargetRatio:"1.25",testOpportunityScore:"0.55",testEntryQuality:"0.55"};
+ for(const [id,value] of Object.entries(values))el(id).value=value;
+ el("marketFeed").value="litefinance";el("symbol").value="XAUUSD_l";el("timeframe").value="M15";
+ document.querySelectorAll("#testStrategies input").forEach(input=>{input.checked=input.value!=="FAST_SCALP"});
+ for(const id of ["testRiskPercent","testStopBuffer","testTargetRatio","testOpportunityScore","testEntryQuality","compareBalances"])el(id).disabled=false;
+ el("compareBalances").checked=false;clearBacktest();
+ el("backtestStatus").textContent="TensorFlow research preset applied. Review assumptions, then run strategy backtest.";
+});
 el("runBacktest").addEventListener("click",runBacktest);
 el("exportBacktest").addEventListener("click",exportBacktest);
 el("load").addEventListener("click",load);
