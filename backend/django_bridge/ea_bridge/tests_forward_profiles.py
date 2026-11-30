@@ -1,11 +1,13 @@
 import json
+from datetime import datetime, timezone as utc_timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 from django.test import SimpleTestCase, RequestFactory
 from django.utils import timezone
-from .forward_profiles import new_state, cycle, paper_entry, observe_position, metrics, PROFILES
+from .forward_profiles import new_state, cycle, paper_entry, observe_position, metrics, PROFILES, configure_paper_sessions
+from ramon_pipeline.signalflow.opportunities import OpportunityConfig, _expected_session_bars_between
 from . import forward_profiles_views
 
 class ForwardProfilesTests(SimpleTestCase):
@@ -72,3 +74,19 @@ class ForwardProfilesTests(SimpleTestCase):
         req=RequestFactory().post("/report")
         req.user=SimpleNamespace(is_active=True,is_staff=True)
         self.assertEqual(forward_profiles_views.report(req).status_code,405)
+
+    def test_paper_gold_session_policy(self):
+        pipeline=SimpleNamespace(opportunities=SimpleNamespace(config=OpportunityConfig()))
+        configure_paper_sessions(pipeline,dict(self.config,source="ramon-command-ea-1"))
+        config=pipeline.opportunities.config
+        def stamp(day,hour,minute):
+            return datetime(2026,11,day,hour,minute,tzinfo=utc_timezone.utc).timestamp()
+        self.assertEqual(_expected_session_bars_between(stamp(27,21,45),stamp(29,23,0),config),0)
+        self.assertEqual(_expected_session_bars_between(stamp(30,7,0),stamp(30,10,0),config),11)
+        self.assertEqual(_expected_session_bars_between(stamp(29,23,0),stamp(30,2,0),config),11)
+
+    def test_other_feed_keeps_strict_policy(self):
+        original=OpportunityConfig()
+        pipeline=SimpleNamespace(opportunities=SimpleNamespace(config=original))
+        configure_paper_sessions(pipeline,self.config)
+        self.assertIs(pipeline.opportunities.config,original)
