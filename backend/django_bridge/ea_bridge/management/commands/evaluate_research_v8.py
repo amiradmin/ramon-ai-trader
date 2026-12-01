@@ -89,6 +89,7 @@ class Command(BaseCommand):
                     "volume-step","volume-max","slippage-points","commission-per-lot"):
             parser.add_argument("--"+key, required=True, type=float)
         parser.add_argument("--suite", choices=("v8","all-m15","v9","v10","v13"), default="v8")
+        parser.add_argument("--candidate-prefix", default=None, help="Restrict a fixed suite to matching candidate names.")
         parser.add_argument("--window-days", type=int, default=60)
         parser.add_argument("--max-candles", type=int, default=30000)
         parser.add_argument("--sensitivity", action="store_true")
@@ -115,6 +116,13 @@ class Command(BaseCommand):
             policies = {n: dict(timeframe="M15",setup=s,spread_points=p,risk_percent=r,entry_filter=f) for n,(s,p,r,f) in V10.items()}
         if opts["suite"] == "v13":
             policies = {n: dict(timeframe="M15",setup=s,spread_points=42,risk_percent=r,detector_policy=p) for n,(s,r,p) in V13.items()}
+        if opts.get("candidate_prefix") is not None:
+            prefix = opts["candidate_prefix"]
+            if not prefix or opts["suite"] not in ("v10", "v13"):
+                raise CommandError("Candidate prefix requires V10 or V13 and a nonempty prefix")
+            policies = {name: policy for name, policy in policies.items() if name.startswith(prefix)}
+            if not policies:
+                raise CommandError("No matching research candidates")
         def candidate_costs(policy):
             return [(policy["spread_points"],policy["risk_percent"])] if opts["suite"] in ("v10","v13") else costs
         reports = []
