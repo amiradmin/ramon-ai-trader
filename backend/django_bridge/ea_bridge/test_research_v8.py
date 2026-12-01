@@ -1,6 +1,6 @@
 from datetime import date
 from django.test import SimpleTestCase
-from .management.commands.evaluate_research_v8 import V8, V14, windows, scenarios, streak
+from .management.commands.evaluate_research_v8 import V8, V14, V15, windows, scenarios, streak
 
 
 class ResearchV8Tests(SimpleTestCase):
@@ -32,3 +32,13 @@ class ResearchV8Tests(SimpleTestCase):
         self.assertEqual(V14["sweep_sell_only"], ("FAILED_BREAKOUT_SWEEP", 0.5, "SELL"))
         self.assertEqual({row[0] for row in V14.values()}, {"FAILED_BREAKOUT_SWEEP"})
         self.assertEqual({row[1] for row in V14.values()}, {0.5})
+
+    def test_v15_is_a_fixed_one_factor_range_edge_suite(self):
+        self.assertEqual(V15["range_baseline"], {})
+        self.assertEqual(V15["range_lookback24"], {"lookback_bars": 24})
+        self.assertEqual(V15["range_lookback48"], {"lookback_bars": 48})
+        self.assertEqual(V15["range_one_touch"], {"minimum_boundary_touches": 1})
+        self.assertEqual(V15["range_wick45"], {"minimum_rejection_wick_ratio": 0.45})
+        self.assertEqual(V15["range_reentry10"], {"minimum_close_reentry_atr": 0.10})
+        self.assertEqual(V15["range_edge30"], {"edge_buffer_atr": 0.30})
+        self.assertEqual(len(V15), 7)
