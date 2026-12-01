@@ -153,7 +153,7 @@ class Command(BaseCommand):
         if opts.get("candidate_prefix") is not None:
             prefix = opts["candidate_prefix"]
             if not prefix or opts["suite"] not in ("v10", "v13", "v14", "v15", "v16"):
-                raise CommandError("Candidate prefix requires V10, V13 or V14 and a nonempty prefix")
+                raise CommandError("Candidate prefix requires a supported fixed suite and a nonempty prefix")
             policies = {name: policy for name, policy in policies.items() if name.startswith(prefix)}
             if not policies:
                 raise CommandError("No matching research candidates")
@@ -171,7 +171,7 @@ class Command(BaseCommand):
                             isolated_timeframe=policy["timeframe"], trend_research={"version":8,**policy})
                     else:
                         overrides["setups"] = [policy.get("setup",name)]
-                        if opts["suite"] in ("v9","v10","v13","v14","v15"):
+                        if opts["suite"] in ("v9","v10","v13","v14","v15","v16"):
                             overrides.update(isolated_risk_sensitivity=True, all_strategy_risk_research=True)
                         if opts["suite"] == "v10":
                             overrides["v10_entry_filter"] = policy["entry_filter"]
