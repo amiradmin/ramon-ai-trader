@@ -32,7 +32,13 @@
       {% endif %}
     </article>
     {% endfor %}
-    <article id="asia-paper-card" class="card" style="border:1px solid #64748b">
+    <style>
+      #asia-paper-card.asia-stale{background:#351e25;border-color:#e87979;animation:none}
+      #asia-paper-card.asia-idle{background:#202b38;border-color:#64748b;animation:none}
+      #asia-paper-card.asia-stale h3{color:#ffb4b4}
+      #asia-paper-card.asia-idle h3{color:#cbd5e1}
+    </style>
+    <article id="asia-paper-card" class="card strategy-card asia-idle">
       <h3 style="font-size:14px;margin-top:0">TREND_PULLBACK_ASIA · PAPER ONLY</h3>
       <p class="small">XAUUSD_l · H1 / M15 · 00:00–06:00 UTC</p>
       <p id="asia-paper-status" class="small" role="status">Loading paper report…</p>
@@ -47,6 +53,11 @@
     <script>
     (() => {
       const byId = id => document.getElementById(id);
+      function paintAsia(state) {
+        const card = byId("asia-paper-card");
+        card.classList.remove("strategy-on","strategy-position-open","asia-stale","asia-idle");
+        card.classList.add(state === "open" ? "strategy-position-open" : state === "running" ? "strategy-on" : state === "stale" ? "asia-stale" : "asia-idle");
+      }
       let busy = false;
       const fmt = n => typeof n === 'number' && Number.isFinite(n) ? n.toFixed(2) : '—';
       async function refreshAsiaPaper() {
@@ -59,6 +70,7 @@
           if (!response.ok || response.redirected) throw Error("Unavailable");
           const d = await response.json(), m = d.summary;
           if (!m || d.mode !== "PAPER_ONLY") throw Error("Invalid cohort");
+          paintAsia(!m.report_fresh || d.paper_status === "QUOTE_GAP" ? "stale" : d.position ? "open" : d.reason === "OUTSIDE_SESSION" ? "idle" : "running");
           byId("asia-paper-status").textContent = (m.report_fresh ? "Fresh" : "STALE") + " · " + d.reason + " · " + d.paper_status + " · Report age " + fmt(m.report_age_seconds) + "s";
           byId("asia-paper-metrics").textContent = [
             "Balance: "+fmt(d.balance)+" ¢",
@@ -75,6 +87,7 @@
           byId("asia-paper-progress").value=Math.max(0,Math.min(50,m.monthly_profit));
           byId("asia-paper-history").textContent=JSON.stringify({position:d.position,recent_trades:d.trades.slice(-10),recent_signals:d.signals.slice(-5),diagnostics:d.diagnostics||null},null,2);
         } catch(e) {
+          paintAsia("stale");
           byId("asia-paper-status").textContent="Paper report unavailable (staff login may be required)";
           byId("asia-paper-metrics").textContent="No verified current values";
           byId("asia-paper-progress").value=0;
@@ -521,7 +534,7 @@ async function refreshStrategyFleet() {
     }
   } catch (error) {
     $("connection").textContent = "DJANGO · FLEET STATUS UNAVAILABLE";
-    document.querySelectorAll(".strategy-card:not(#strategy-card-fast-scalp)").forEach(card => card.classList.remove("strategy-on", "strategy-position-open"));
+    document.querySelectorAll(".strategy-card:not(#strategy-card-fast-scalp):not(#asia-paper-card)").forEach(card => card.classList.remove("strategy-on", "strategy-position-open"));
     document.querySelectorAll(".entry-toggle:not(#entries-fast-scalp)").forEach(toggle => unavailableEntryToggle(toggle.id.slice("entries-".length)));
     $("strategyFleetStatus").textContent = "Container status unavailable; previous values may be stale.";
   } finally { clearTimeout(timeout); strategyFleetInFlight = false; }
