@@ -61,6 +61,13 @@ V15 = {
 }
 
 
+# V16 compares the unchanged detector with one structural detector redesign.
+V16 = {
+    "range_baseline": False,
+    "range_v16_structure": True,
+}
+
+
 V13 = {
     "volatility_baseline": ("VOLATILITY_COMPRESSION_EXPANSION",1.0,"baseline"),
     "volatility_transition": ("VOLATILITY_COMPRESSION_EXPANSION",1.0,"transition"),
@@ -107,7 +114,7 @@ class Command(BaseCommand):
         for key in ("balance","point","tick-size","tick-value","volume-min",
                     "volume-step","volume-max","slippage-points","commission-per-lot"):
             parser.add_argument("--"+key, required=True, type=float)
-        parser.add_argument("--suite", choices=("v8","all-m15","v9","v10","v13","v14","v15"), default="v8")
+        parser.add_argument("--suite", choices=("v8","all-m15","v9","v10","v13","v14","v15","v16"), default="v8")
         parser.add_argument("--candidate-prefix", default=None, help="Restrict a fixed suite to matching candidate names.")
         parser.add_argument("--window-days", type=int, default=60)
         parser.add_argument("--max-candles", type=int, default=30000)
@@ -117,7 +124,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         if not 7 <= opts["window_days"] <= 120 or not 130 <= opts["max_candles"] <= 100000 or opts["minimum_trades"] < 1:
             raise CommandError("Invalid window, candle or trade limit")
-        if opts["suite"] in ("all-m15","v9","v10","v13","v14") and opts["sensitivity"]:
+        if opts["suite"] in ("all-m15","v9","v10","v13","v14","v16") and opts["sensitivity"]:
             raise CommandError("Sensitivity is currently restricted to V8 Trend Pullback")
         q = QueryDict(mutable=True)
         for k in ("source","symbol","start","end","balance","point","tick_size","tick_value",
@@ -139,15 +146,19 @@ class Command(BaseCommand):
             policies = {n: dict(timeframe="M15",setup=s,spread_points=42,risk_percent=r,allowed_side=side) for n,(s,r,side) in V14.items()}
         if opts["suite"] == "v15":
             policies = {n: dict(timeframe="M15",setup="RANGE_EDGE_FADE",spread_points=42,risk_percent=0.5,setup_config_overrides=cfg) for n,cfg in V15.items()}
+        if opts["suite"] == "v16":
+            policies = {n: dict(timeframe="M15",setup="RANGE_EDGE_FADE",spread_points=42,
+                                risk_percent=0.5,v16_range_policy=enabled)
+                        for n,enabled in V16.items()}
         if opts.get("candidate_prefix") is not None:
             prefix = opts["candidate_prefix"]
-            if not prefix or opts["suite"] not in ("v10", "v13", "v14", "v15"):
-                raise CommandError("Candidate prefix requires V10, V13 or V14 and a nonempty prefix")
+            if not prefix or opts["suite"] not in ("v10", "v13", "v14", "v15", "v16"):
+                raise CommandError("Candidate prefix requires a supported fixed suite and a nonempty prefix")
             policies = {name: policy for name, policy in policies.items() if name.startswith(prefix)}
             if not policies:
                 raise CommandError("No matching research candidates")
         def candidate_costs(policy):
-            return [(policy["spread_points"],policy["risk_percent"])] if opts["suite"] in ("v10","v13","v14","v15") else costs
+            return [(policy["spread_points"],policy["risk_percent"])] if opts["suite"] in ("v10","v13","v14","v15","v16") else costs
         reports = []
         for first,last in windows(data["start"], data["end"], opts["window_days"]):
             fingerprints = {}
@@ -160,7 +171,7 @@ class Command(BaseCommand):
                             isolated_timeframe=policy["timeframe"], trend_research={"version":8,**policy})
                     else:
                         overrides["setups"] = [policy.get("setup",name)]
-                        if opts["suite"] in ("v9","v10","v13","v14","v15"):
+                        if opts["suite"] in ("v9","v10","v13","v14","v15","v16"):
                             overrides.update(isolated_risk_sensitivity=True, all_strategy_risk_research=True)
                         if opts["suite"] == "v10":
                             overrides["v10_entry_filter"] = policy["entry_filter"]
@@ -170,6 +181,8 @@ class Command(BaseCommand):
                             overrides["v14_side_filter"] = policy["allowed_side"]
                         if opts["suite"] == "v15":
                             overrides["v15_setup_config_overrides"] = policy["setup_config_overrides"]
+                        if opts["suite"] == "v16":
+                            overrides["v16_range_policy"] = policy["v16_range_policy"]
                     def progress(done,total):
                         if done == total or done % 1000 == 0:
                             self.stderr.write(f"  {done}/{total}")
@@ -206,6 +219,6 @@ class Command(BaseCommand):
                     worst_window_closed_drawdown_pct=max((m["max_drawdown_pct"] for m in valid),default=None),
                     longest_within_window_losing_streak=max((m["longest_losing_streak"] for m in valid),default=None)))
         self.stdout.write(json.dumps(dict(mode="FROZEN_POLICY_DESCRIPTIVE_ONLY",live_promotion=False,
-            research_version=15 if opts["suite"] == "v15" else 14 if opts["suite"] == "v14" else 13 if opts["suite"] == "v13" else 10 if opts["suite"] == "v10" else 9 if opts["suite"] == "v9" else 8,suite=opts["suite"],source=data["source"],symbol=data["symbol"],policies=policies,
+            research_version=16 if opts["suite"] == "v16" else 15 if opts["suite"] == "v15" else 14 if opts["suite"] == "v14" else 13 if opts["suite"] == "v13" else 10 if opts["suite"] == "v10" else 9 if opts["suite"] == "v9" else 8,suite=opts["suite"],source=data["source"],symbol=data["symbol"],policies=policies,
             minimum_trades=opts["minimum_trades"],windows=reports,summaries=summaries,
-            limitations="Fixed policies, no fitting or winner selection. Windows reset balances and positions; open positions at boundaries are not included in closed PnL. This is rolling evaluation, not retraining walk-forward or portfolio simulation. Previously examined dates are not fresh holdout. M5 requires same-source M1. Context warmup may be insufficient initially. Fixed costs and OHLC stop-first, closed drawdown only. All-M15 uses standard 0.5% cap; V9 uses isolated risk at 0.5/1/1.5%, both use identical legacy replay fills for comparability. V8 uses isolated risk and gap-aware fills. V10 adds fixed setup-specific confirmation filters after approval, retaining V9 fills. These are exploratory and not a full detector redesign. V13 tests opt-in supplemental transition eligibility and causal delayed exhaustion confirmation. V14 tests fixed BUY-only and SELL-only Failed Breakout Sweep eligibility against its unchanged all-side baseline, with matched legacy fills. V15 tests bounded one-factor RANGE_EDGE_FADE detector configuration changes against its unchanged baseline; it does not fit or select a winner. Side diagnostics discovered on the same history are descriptive, not independent validation. Missing windows are not zero-return windows."),indent=2))
+            limitations="Fixed policies, no fitting or winner selection. Windows reset balances and positions; open positions at boundaries are not included in closed PnL. This is rolling evaluation, not retraining walk-forward or portfolio simulation. Previously examined dates are not fresh holdout. M5 requires same-source M1. Context warmup may be insufficient initially. Fixed costs and OHLC stop-first, closed drawdown only. All-M15 uses standard 0.5% cap; V9 uses isolated risk at 0.5/1/1.5%, both use identical legacy replay fills for comparability. V8 uses isolated risk and gap-aware fills. V10 adds fixed setup-specific confirmation filters after approval, retaining V9 fills. These are exploratory and not a full detector redesign. V13 tests opt-in supplemental transition eligibility and causal delayed exhaustion confirmation. V14 tests fixed BUY-only and SELL-only Failed Breakout Sweep eligibility against its unchanged all-side baseline, with matched legacy fills. V15 tests bounded one-factor RANGE_EDGE_FADE detector configuration changes against its unchanged baseline; it does not fit or select a winner. V16 compares the unchanged RANGE_EDGE_FADE detector with a research-only structural detector requiring distinct boundary-touch episodes, an unbroken prior range and low directional efficiency; V16 does not change the live detector or risk policy. Side diagnostics discovered on the same history are descriptive, not independent validation. Missing windows are not zero-return windows."),indent=2))

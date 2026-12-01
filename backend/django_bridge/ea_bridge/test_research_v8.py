@@ -1,6 +1,6 @@
 from datetime import date
 from django.test import SimpleTestCase
-from .management.commands.evaluate_research_v8 import V8, V14, V15, windows, scenarios, streak
+from .management.commands.evaluate_research_v8 import V8, V14, V15, V16, windows, scenarios, streak
 
 
 class ResearchV8Tests(SimpleTestCase):
@@ -42,3 +42,10 @@ class ResearchV8Tests(SimpleTestCase):
         self.assertEqual(V15["range_reentry10"], {"minimum_close_reentry_atr": 0.10})
         self.assertEqual(V15["range_edge30"], {"edge_buffer_atr": 0.30})
         self.assertEqual(len(V15), 7)
+
+
+    def test_v16_is_a_baseline_vs_structural_detector_comparison(self):
+        self.assertEqual(V16, {
+            "range_baseline": False,
+            "range_v16_structure": True,
+        })
