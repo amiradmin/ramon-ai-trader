@@ -168,6 +168,37 @@ services:
         condition: service_healthy
     networks: [ramon_backend]
 
+  asia-shadow:
+    <<: *python-service
+    container_name: ramon-asia-shadow
+    profiles: ["asia-shadow"]
+    environment:
+      TZ: UTC
+      DJANGO_SETTINGS_MODULE: ramon_django.settings
+      DJANGO_DEBUG: "0"
+      DJANGO_DB_ENGINE: postgresql
+      DJANGO_DB_HOST: timescaledb
+      DJANGO_DB_PORT: "5432"
+      DJANGO_DB_NAME: ${POSTGRES_DB:-ramon}
+      DJANGO_DB_USER: ${POSTGRES_USER:-ramon}
+      DJANGO_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGOPTIONS: "-c default_transaction_read_only=on"
+      RAMON_EA_COMMAND_CREATION_ENABLED: "0"
+      RAMON_EA_COMMAND_EXECUTION_ENABLED: "0"
+      RAMON_SCALP_EXECUTION_ENABLED: "0"
+      RAMON_REAL_EXECUTION_ENABLED: "0"
+      RAMON_STRATEGY_CONTAINERS_ENABLED: "0"
+      RAMON_REAL_CENT_PROFIT_PROTECTION_ENABLED: "0"
+      PYTHONPATH: /research:/app
+    volumes:
+      - ./shadow-data:/shadow-data
+      - ./scripts/research:/research:ro
+    command: ["python", "manage.py", "run_asia_shadow", "--source", "${RAMON_SHADOW_SOURCE:-ramon-command-ea-1}", "--state-file", "/shadow-data/asia-v7.json"]
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    networks: [ramon_backend]
+
   replay-backtest-worker:
     <<: *python-service
     container_name: ramon-replay-backtest-worker
