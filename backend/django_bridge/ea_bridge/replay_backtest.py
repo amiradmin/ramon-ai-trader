@@ -137,7 +137,7 @@ def _clean_m15_rows(rows, interval=900):
 
 def _research_pipeline(setup, *, risk_percent=0.5, stop_buffer_atr=None, target_reward_risk=None,
                        minimum_opportunity_score=None, minimum_entry_quality=None, opportunity_overrides=None, setup_config_overrides=None,
-                       isolated_risk_sensitivity=False, all_strategy_risk_research=False):
+                       range_edge_fade_v16=False, isolated_risk_sensitivity=False, all_strategy_risk_research=False):
     """Use standard risk policy, enabling exactly one config-approved research setup."""
     pipeline=_build_pipeline(demo_mode=False,strategy_setup=setup)
     configs=pipeline.opportunities.trading_settings["opportunity_finder"]["setups"]
@@ -145,6 +145,10 @@ def _research_pipeline(setup, *, risk_percent=0.5, stop_buffer_atr=None, target_
     if name not in configs:
         raise ValueError("Unknown strategy setup config: "+name)
     policy=configs[name]
+    if range_edge_fade_v16:
+        if setup != "RANGE_EDGE_FADE":
+            raise ValueError("V16 detector policy requires RANGE_EDGE_FADE")
+        policy["research_v16"] = True
     if not (policy.get("enabled") or policy.get("demo_enabled")):
         raise ValueError("Strategy disabled in both standard and research configuration: "+name)
     if setup_config_overrides:
@@ -280,6 +284,7 @@ def _simulate(data, rows, progress=None):
             minimum_entry_quality=data.get("minimum_entry_quality"),
             opportunity_overrides=data.get("opportunity_overrides"),
             setup_config_overrides=data.get("v15_setup_config_overrides"),
+            range_edge_fade_v16=data.get("v16_range_policy", False),
             isolated_risk_sensitivity=data.get("isolated_risk_sensitivity", False),
             all_strategy_risk_research=data.get("all_strategy_risk_research", False),
         ) for setup in setups}
