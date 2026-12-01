@@ -44,10 +44,10 @@ def ready_events(minutes):
             if len(hist)<50:counts["higher_warmup"]+=1;continue
             if len(eh)<20 or len(tr)<14:counts["entry_warmup"]+=1;continue
             counts["ready_bars"]+=1
-            atr=statistics.mean(tr)
+            atr=st.mean(tr)
             if atr<=0:continue
-            fast=statistics.mean(list(hist)[-20:]);slow=statistics.mean(hist)
-            mid=statistics.mean(x[5] for x in eh)
+            fast=st.mean(list(hist)[-20:]);slow=st.mean(hist)
+            mid=st.mean(x[5] for x in eh)
             side=0
             if end in minute_times and fast!=slow:
                 controls.append((end,atr,1 if fast>slow else -1,low if fast>slow else high))
