@@ -1,6 +1,6 @@
 from datetime import date
 from django.test import SimpleTestCase
-from .management.commands.evaluate_research_v8 import V8, windows, scenarios, streak
+from .management.commands.evaluate_research_v8 import V8, V14, windows, scenarios, streak
 
 
 class ResearchV8Tests(SimpleTestCase):
@@ -24,3 +24,11 @@ class ResearchV8Tests(SimpleTestCase):
         self.assertEqual(V8["m5_sell_both"]["confirm_timeframes"],["M15","H1"])
         self.assertEqual(V8["m5_buy_both"]["allowed_side"],"BUY")
         self.assertEqual(V8["m15_utc_06_24"]["entry_hours"],[6,24])
+
+
+    def test_v14_is_a_one_factor_side_filter_suite(self):
+        self.assertEqual(V14["sweep_baseline"], ("FAILED_BREAKOUT_SWEEP", 0.5, None))
+        self.assertEqual(V14["sweep_buy_only"], ("FAILED_BREAKOUT_SWEEP", 0.5, "BUY"))
+        self.assertEqual(V14["sweep_sell_only"], ("FAILED_BREAKOUT_SWEEP", 0.5, "SELL"))
+        self.assertEqual({row[0] for row in V14.values()}, {"FAILED_BREAKOUT_SWEEP"})
+        self.assertEqual({row[1] for row in V14.values()}, {0.5})
