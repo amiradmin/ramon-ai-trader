@@ -136,7 +136,7 @@ def _clean_m15_rows(rows, interval=900):
                   "method":"EXCLUDE_OFF_GRID_OR_DUPLICATE_ONLY_NO_SYNTHETIC_CANDLES"}
 
 def _research_pipeline(setup, *, risk_percent=0.5, stop_buffer_atr=None, target_reward_risk=None,
-                       minimum_opportunity_score=None, minimum_entry_quality=None, opportunity_overrides=None,
+                       minimum_opportunity_score=None, minimum_entry_quality=None, opportunity_overrides=None, setup_config_overrides=None,
                        isolated_risk_sensitivity=False, all_strategy_risk_research=False):
     """Use standard risk policy, enabling exactly one config-approved research setup."""
     pipeline=_build_pipeline(demo_mode=False,strategy_setup=setup)
@@ -147,6 +147,31 @@ def _research_pipeline(setup, *, risk_percent=0.5, stop_buffer_atr=None, target_
     policy=configs[name]
     if not (policy.get("enabled") or policy.get("demo_enabled")):
         raise ValueError("Strategy disabled in both standard and research configuration: "+name)
+    if setup_config_overrides:
+        allowed_range_keys = {
+            "lookback_bars", "edge_buffer_atr", "minimum_rejection_wick_ratio",
+            "minimum_range_width_atr", "maximum_range_width_atr",
+            "boundary_touch_tolerance_atr", "minimum_boundary_touches",
+            "minimum_close_reentry_atr", "maximum_sell_close_location",
+            "minimum_buy_close_location",
+        }
+        if setup != "RANGE_EDGE_FADE" or not set(setup_config_overrides) <= allowed_range_keys:
+            raise ValueError("Setup config overrides are restricted to approved RANGE_EDGE_FADE research fields")
+        numeric_bounds = {
+            "lookback_bars": (8, 96), "edge_buffer_atr": (0.05, 1.0),
+            "minimum_rejection_wick_ratio": (0.1, 0.9),
+            "minimum_range_width_atr": (0.5, 10.0), "maximum_range_width_atr": (2.0, 30.0),
+            "boundary_touch_tolerance_atr": (0.05, 1.0), "minimum_boundary_touches": (1, 5),
+            "minimum_close_reentry_atr": (0.01, 0.5),
+            "maximum_sell_close_location": (0.2, 0.7), "minimum_buy_close_location": (0.3, 0.8),
+        }
+        for key, value in setup_config_overrides.items():
+            low, high = numeric_bounds[key]
+            if isinstance(value, bool) or not low <= float(value) <= high:
+                raise ValueError("Out-of-range RANGE_EDGE_FADE research override: " + key)
+            policy[key] = int(value) if key in ("lookback_bars", "minimum_boundary_touches") else float(value)
+        if policy["minimum_range_width_atr"] >= policy["maximum_range_width_atr"]:
+            raise ValueError("Minimum range width must remain below maximum range width")
     for key,settings in configs.items():
         settings["enabled"]=(key==name)
     # Tune only the isolated research pipeline, never persisted/live thresholds.
@@ -254,6 +279,7 @@ def _simulate(data, rows, progress=None):
             minimum_opportunity_score=data.get("minimum_opportunity_score"),
             minimum_entry_quality=data.get("minimum_entry_quality"),
             opportunity_overrides=data.get("opportunity_overrides"),
+            setup_config_overrides=data.get("v15_setup_config_overrides"),
             isolated_risk_sensitivity=data.get("isolated_risk_sensitivity", False),
             all_strategy_risk_research=data.get("all_strategy_risk_research", False),
         ) for setup in setups}
