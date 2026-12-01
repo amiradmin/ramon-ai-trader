@@ -34,7 +34,7 @@ class RangeEdgeFadeV16DetectorTests(SimpleTestCase):
         highs = [110, 108, 110, 108, 110, 108, 110, 108, 110, 108, 110, 108, 110]
         lows  = [100, 102, 100, 102, 100, 102, 100, 102, 100, 102, 100, 102, 106]
         closes= [105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 105, 107]
-        opens = [105] * 12 + [109]
+        opens = [105] * 12 + [108.5]
         times = [900 * i for i in range(13)]
         result = detect_range_edge_fade_v16(times, opens, highs, lows, closes, 2.0, self.config())
         self.assertIsNotNone(result)
