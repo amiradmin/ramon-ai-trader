@@ -28,7 +28,12 @@ class HistoricalReplayTests(TestCase):
         self.assertNotContains(response,'id="compareBalances" type="checkbox" checked')
         self.assertContains(response, 'id="testOpportunityScore"')
         self.assertContains(response, 'id="testEntryQuality"')
-        self.assertEqual(response.content.count(b'type="checkbox" value="'), 8)
+        from .strategy_registry import STRATEGIES
+        # The simulator renders every registered strategy plus FAST_SCALP.
+        self.assertEqual(
+            response.content.count(b'type="checkbox" value="'),
+            len(STRATEGIES) + 1,
+        )
 
     def test_frozen_forward_command_does_not_retest_development_history(self):
         from io import StringIO
@@ -187,18 +192,32 @@ class HistoricalStrategyBacktestTests(TestCase):
         self.assertEqual(quality["excluded"]["duplicate_slot"],1)
         self.assertEqual(quality["gap_count"],1)
 
-    def test_every_strategy_has_explicit_research_setup_only(self):
+    def test_every_generic_replay_strategy_has_explicit_research_setup_only(self):
+        from .decision import _build_pipeline
         from .replay_backtest import _research_pipeline
-        from .strategy_registry import STRATEGIES
-        for setup in STRATEGIES:
+        from .strategy_registry import STRATEGIES, ASIA_SETUP
+
+        base = _build_pipeline(demo_mode=False, strategy_setup="TREND_PULLBACK")
+        configs = base.opportunities.trading_settings["opportunity_finder"]["setups"]
+        generic_setups = [setup for setup in STRATEGIES if setup.lower() in configs]
+
+        # Asia has its own specialized research path; do not silently add it
+        # to the generic M15 replay engine.
+        self.assertNotIn(ASIA_SETUP.lower(), configs)
+        self.assertEqual(len(generic_setups), len(configs))
+
+        for setup in generic_setups:
             with self.subTest(setup=setup):
-                pipeline=_research_pipeline(setup)
-                configs=pipeline.opportunities.trading_settings["opportunity_finder"]["setups"]
+                pipeline = _research_pipeline(setup)
+                enabled = pipeline.opportunities.trading_settings["opportunity_finder"]["setups"]
                 self.assertEqual(
-                    [name for name,policy in configs.items() if policy["enabled"]],
+                    [name for name, policy in enabled.items() if policy["enabled"]],
                     [setup.lower()],
                 )
-                self.assertLessEqual(pipeline.risk_manager.maximum_risk_percent,0.5)
+                self.assertLessEqual(pipeline.risk_manager.maximum_risk_percent, 0.5)
+
+        with self.assertRaisesRegex(ValueError, "Unknown strategy setup config"):
+            _research_pipeline(ASIA_SETUP)
 
     def test_validated_replay_matches_exact_backtest_filter(self):
         from .replay_backtest import _clean_m15_rows
