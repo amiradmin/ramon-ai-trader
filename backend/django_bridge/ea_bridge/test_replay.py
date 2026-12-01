@@ -434,6 +434,23 @@ class HistoricalStrategyBacktestTests(TestCase):
         self.assertIn(("RESEARCH","V14_SIDE_NOT_ALLOWED"),
             {(row["stage"],row["reason"]) for row in report["rejections"]})
 
+    def test_v15_range_overrides_are_isolated_and_bounded(self):
+        from .replay_backtest import _research_pipeline
+        baseline = _research_pipeline("RANGE_EDGE_FADE", risk_percent=0.5,
+            isolated_risk_sensitivity=True, all_strategy_risk_research=True)
+        base_cfg = baseline.opportunities.trading_settings["opportunity_finder"]["setups"]["range_edge_fade"]
+        self.assertEqual(base_cfg["lookback_bars"], 32)
+        tuned = _research_pipeline("RANGE_EDGE_FADE", risk_percent=0.5,
+            isolated_risk_sensitivity=True, all_strategy_risk_research=True,
+            setup_config_overrides={"lookback_bars": 24})
+        tuned_cfg = tuned.opportunities.trading_settings["opportunity_finder"]["setups"]["range_edge_fade"]
+        self.assertEqual(tuned_cfg["lookback_bars"], 24)
+        self.assertEqual(base_cfg["lookback_bars"], 32)
+        with self.assertRaisesRegex(ValueError, "restricted to approved RANGE_EDGE_FADE"):
+            _research_pipeline("FAILED_BREAKOUT_SWEEP", setup_config_overrides={"lookback_bars": 24})
+        with self.assertRaisesRegex(ValueError, "Out-of-range"):
+            _research_pipeline("RANGE_EDGE_FADE", setup_config_overrides={"lookback_bars": 200})
+
     def test_invalid_research_costs_and_risk_are_rejected(self):
         for extra in ({"risk_percent":"0.6"},{"risk_percent":"0"},
                       {"target_reward_risk":"1.0"},{"stop_buffer_atr":"-0.1"},
