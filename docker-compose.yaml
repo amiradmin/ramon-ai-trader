@@ -193,7 +193,7 @@ services:
     volumes:
       - ./shadow-data:/shadow-data
       - ./scripts/research:/research:ro
-    command: ["python", "manage.py", "run_asia_shadow", "--source", "${RAMON_SHADOW_SOURCE:-ramon-command-ea-1}", "--state-file", "/shadow-data/asia-v7.json"]
+    command: ["python", "manage.py", "run_asia_shadow", "--source", "${RAMON_SHADOW_SOURCE:-ramon-command-ea-1}", "--state-file", "/shadow-data/asia-v7.1.json"]
     depends_on:
       timescaledb:
         condition: service_healthy
