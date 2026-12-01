@@ -29,7 +29,30 @@ After those checks, V16 retains the existing edge probe, rejection wick, minimum
 
 ## Run and review
 
-Run the focused detector unit tests first. Then run the fixed V16 suite over the same V15 dates and costs. Preserve the full JSON output as a research artifact, outside the sealed holdout area. A result is descriptive only; if it is promising, design a fresh, untouched chronological holdout before considering any promotion.
+Run the focused detector unit tests first:
+
+```bash
+docker compose exec django python manage.py test \
+  ramon_pipeline.signalflow.test_range_edge_fade_research \
+  ea_bridge.test_research_v8
+```
+
+Then run the fixed V16 comparison over the same V15 dates and costs:
+
+```bash
+docker compose exec django python manage.py evaluate_research_v8 \
+  --suite v16 --candidate-prefix range_ \
+  --source litefinance-mt5-live-export-20261122 \
+  --symbol XAUUSD_l \
+  --start 2024-02-01 --end 2026-11-20 \
+  --balance 1024.6 --point 0.01 --tick-size 0.01 --tick-value 1 \
+  --volume-min 0.01 --volume-step 0.01 --volume-max 100 \
+  --slippage-points 5 --commission-per-lot 5 \
+  --window-days 90 --minimum-trades 30 \
+  > range-edge-fade-v16.json
+```
+
+Preserve the full JSON output as a research artifact, outside the sealed holdout area. A result is descriptive only; if it is promising, design a fresh, untouched chronological holdout before considering any promotion.
 
 ## Explicit non-goals
 
