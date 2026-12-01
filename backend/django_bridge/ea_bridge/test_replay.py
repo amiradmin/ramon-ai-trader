@@ -387,6 +387,34 @@ class HistoricalStrategyBacktestTests(TestCase):
             self.assertEqual(charged["entry_slippage_points"],2)
             self.assertEqual(charged["exit_slippage_points"],2)
 
+    def test_v14_side_filter_rejects_opposite_signal_before_order_fill(self):
+        from unittest.mock import patch
+        from .replay_backtest import _simulate
+        class Pipeline:
+            class Risk:
+                class Config:
+                    target_reward_risk=1.25
+                config=Config()
+            risk_manager=Risk()
+            def run(self, market):
+                return {"approved":True,"action":"BUY",
+                    "stages":{"risk_management":{"stop_price":99,"target_price":101,"volume":1}}}
+        start=datetime(2026,1,1,tzinfo=timezone.utc)
+        rows=[{"time":int((start+timedelta(minutes=15*i)).timestamp()),
+               "open":100,"high":101,"low":99,"close":100} for i in range(140)]
+        data={"start":start.date(),"end":(start+timedelta(days=1)).date(),
+              "symbol":"XAUUSD_l","balance":1000,"spread_points":10,"point":0.01,
+              "tick_size":0.01,"tick_value":1,"volume_min":0.01,"volume_max":10,
+              "volume_step":0.01,"setups":["FAILED_BREAKOUT_SWEEP"],
+              "risk_percent":0.5,"isolated_risk_sensitivity":True,
+              "all_strategy_risk_research":True,"v14_side_filter":"SELL"}
+        with patch("ea_bridge.replay_backtest._research_pipeline",return_value=Pipeline()):
+            report=_simulate(data,rows)[0]
+        self.assertEqual(report["signals"],0)
+        self.assertEqual(report["closed_trades"],0)
+        self.assertIn(("RESEARCH","V14_SIDE_NOT_ALLOWED"),
+            {(row["stage"],row["reason"]) for row in report["rejections"]})
+
     def test_invalid_research_costs_and_risk_are_rejected(self):
         for extra in ({"risk_percent":"0.6"},{"risk_percent":"0"},
                       {"target_reward_risk":"1.0"},{"stop_buffer_atr":"-0.1"},
