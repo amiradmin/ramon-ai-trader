@@ -270,6 +270,14 @@ def _simulate(data, rows, progress=None):
         detector=pipelines[setups[0]].opportunities
         detector.research_transition_setup=setups[0].lower() if v13 in ("transition","exhaustion_v2_transition") else None
         detector.research_exhaustion_v2=v13.startswith("exhaustion_v2")
+    v14_side_filter = data.get("v14_side_filter")
+    if v14_side_filter is not None:
+        if (v14_side_filter not in ("BUY", "SELL") or
+                not data.get("all_strategy_risk_research") or
+                len(setups) != 1 or setups[0] != "FAILED_BREAKOUT_SWEEP" or
+                data.get("isolated_timeframe", "M15") != "M15" or
+                v13 not in (None, "baseline")):
+            raise ValueError("V14 side filter requires one isolated M15 Failed Breakout Sweep baseline")
     from .exit_research import POLICIES, next_stop, close_signal
     exit_name = data.get("v15_exit_policy")
     if exit_name is not None and (exit_name not in POLICIES or not data.get("all_strategy_risk_research") or len(setups)!=1 or data.get("trend_research")):
@@ -500,6 +508,9 @@ def _simulate(data, rows, progress=None):
                         (stages.get(rejection_stage) or {}).get("explanation"))
                 else:
                     rejected(state,"EVALUATION",result.get("reason") or "NO_APPROVED_SIGNAL",bar["time"])
+                continue
+            if v14_side_filter and result["action"] != v14_side_filter:
+                rejected(state, "RESEARCH", "V14_SIDE_NOT_ALLOWED", bar["time"])
                 continue
             if entry_filter is not None:
                 reason=filter_reason(entry_filter,result,market)
