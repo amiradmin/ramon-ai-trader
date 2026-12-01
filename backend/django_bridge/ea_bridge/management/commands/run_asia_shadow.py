@@ -13,8 +13,55 @@ from ea_bridge.models import MarketBar
 from .run_forward_profiles import observed_quote
 from .run_research_shadow import save
 
+
+# Quote-sampled paper accounting. No command model or transport.
+def mark(state, q, now):
+    p=state["position"]
+    if not p:return
+    if not q or not 0<=now-q["time"]<=30 or q["ask"]<q["bid"]:
+        state["paper_status"]="QUOTE_GAP";return
+    if q["time"]<=p["last_quote"]:return
+    side=p["side"];price=q["bid"] if side==1 else q["ask"]
+    fill=price-side*.05
+    pnl=(side*(fill-p["entry"])/.01-5)*p["volume"]
+    state["equity"]=state["balance"]+pnl
+    state["peak_equity"]=max(state["peak_equity"],state["equity"])
+    state["max_drawdown_pct"]=max(state["max_drawdown_pct"],100*(state["peak_equity"]-state["equity"])/state["peak_equity"])
+    reason=None
+    if side*(price-p["stop"])<=0:reason="STOP"
+    elif now>=p["opened"]+14400:reason="TIME"
+    elif side*(price-p["target"])>=0:
+        reason="TARGET";fill=p["target"]-side*.05
+        pnl=(side*(fill-p["entry"])/.01-5)*p["volume"]
+    p["last_quote"]=q["time"]
+    if reason:
+        state["balance"]+=pnl;state["equity"]=state["balance"]
+        state["trades"].append(dict(p,closed=now,exit=fill,pnl=pnl,r=pnl/p["risk"],reason=reason))
+        state["position"]=None;state["paper_status"]="CLOSED_"+reason
+    else:
+        if side*(price-p["entry"])>=p["dist"]:
+            be=p["entry"]+side*.10
+            p["stop"]=max(p["stop"],be) if side==1 else min(p["stop"],be)
+        state["paper_status"]="POSITION_OPEN"
+
+def open_paper(state, signal, now):
+    day=signal["timestamp"]//86400
+    if state.get("last_signal_day")==day:return
+    state["last_signal_day"]=day
+    if state["position"]:state["paper_status"]="POSITION_BUSY";return
+    if not signal["geometry_valid"]:state["paper_status"]="STRUCTURAL_DISTANCE";return
+    dist=abs(signal["entry"]-signal["stop"])
+    per=dist/.01+10
+    balance=state["balance"]
+    lot=min(100,max(.01,math.floor(balance*.005/per/.01+1e-10)*.01))
+    if balance<=0 or lot*per>balance*.01+1e-8:
+        state["paper_status"]="MINIMUM_LOT_EXCEEDS_RISK";return
+    state["position"]=dict(signal,opened=now,dist=dist,volume=lot,risk=lot*per,last_quote=signal["quote"]["time"])
+    state["paper_status"]="POSITION_OPEN"
+    state["equity"]=balance+((signal["quote"]["bid"]-signal["entry"]-.05)/.01-5)*lot if signal["side"]==1 else balance+((signal["entry"]-signal["quote"]["ask"]-.05)/.01-5)*lot
+
 class Command(BaseCommand):
-    help="Frozen Asia V7 signal observation (no broker orders)"
+    help="Frozen Asia V7.1 quote-sampled paper trading (no broker orders)"
     def add_arguments(self,p):
         p.add_argument("--source",required=True)
         p.add_argument("--state-file",required=True)
@@ -30,11 +77,12 @@ class Command(BaseCommand):
         path=Path(opts["state_file"])
         with path.with_suffix(".lock").open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            state=json.loads(path.read_text()) if path.exists() else dict(version="asia-v7",mode="SIGNAL_ONLY",config=config,started_at=timezone.now().isoformat(),signals=[],last_checked=0)
-            if state["version"]!="asia-v7" or state["config"]!=config or state["mode"]!="SIGNAL_ONLY":raise CommandError("State mismatch")
+            state=json.loads(path.read_text()) if path.exists() else dict(version="asia-v7.1",mode="PAPER_ONLY",balance=1000.,equity=1000.,peak_equity=1000.,max_drawdown_pct=0.,position=None,trades=[],paper_status="FLAT",config=config,started_at=timezone.now().isoformat(),signals=[],last_checked=0)
+            if state["version"]!="asia-v7.1" or state["config"]!=config or state["mode"]!="PAPER_ONLY":raise CommandError("State mismatch")
             while True:
                 now=timezone.now();stamp=int(now.timestamp());boundary=stamp//900*900
                 quote=observed_quote(config,now)
+                mark(state,quote,now.timestamp())
                 state.update(updated_at=now.isoformat(),status="WAIT",reason="OUTSIDE_SESSION")
                 if 0<=now.astimezone(utc.utc).hour<6:
                     state["reason"]="QUOTE_UNAVAILABLE"
@@ -57,7 +105,8 @@ class Command(BaseCommand):
                                     entry=(quote["ask"] if side==1 else bid)+side*.05
                                     dist=side*(entry-level)+.25*atr
                                     state["signals"].append(dict(timestamp=boundary,observed_at=now.isoformat(),side=side,atr=atr,structural_level=level,entry=entry,stop=entry-side*dist,target=entry+side*2*dist,geometry_valid=.5*atr<=dist<=3.5*atr,quote=quote))
-                                    state.update(status="SIGNAL",reason="SHADOW_SIGNAL_ONLY")
+                                    open_paper(state,state["signals"][-1],now.timestamp())
+                                    state.update(status="SIGNAL",reason="PAPER_SIGNAL_ONLY")
                             else:state["reason"]="M1_DATA_MISSING_OR_DUPLICATED"
                 save(path,state)
                 self.stdout.write(state["reason"])
