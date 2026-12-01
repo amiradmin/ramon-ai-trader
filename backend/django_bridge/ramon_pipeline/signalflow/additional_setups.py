@@ -145,14 +145,10 @@ def detect_additional_opportunity(times: Sequence[float], opens: Sequence[float]
     cfg = setups["range_edge_fade"]
     if cfg["enabled"] and regime_label == "RANGING":
         if cfg.get("research_v16") is True:
-            candidate = detect_range_edge_fade_v16(
+            # V16 is a separate detector, never a fallback to the legacy predicate.
+            return detect_range_edge_fade_v16(
                 times, opens, highs, lows, closes, atr, cfg
             )
-            if candidate is not None:
-                return candidate
-            # V16 is a separate detector, not a fallback to the legacy predicate.
-            cfg = dict(cfg)
-            cfg["enabled"] = False
         lookback = int(cfg["lookback_bars"])
         if t >= lookback:
             prior_highs, prior_lows = highs[t-lookback:t], lows[t-lookback:t]
