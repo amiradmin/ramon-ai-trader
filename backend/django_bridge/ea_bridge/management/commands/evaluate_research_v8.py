@@ -146,7 +146,7 @@ class Command(BaseCommand):
                             isolated_timeframe=policy["timeframe"], trend_research={"version":8,**policy})
                     else:
                         overrides["setups"] = [policy.get("setup",name)]
-                        if opts["suite"] in ("v9","v10","v13"):
+                        if opts["suite"] in ("v9","v10","v13","v14"):
                             overrides.update(isolated_risk_sensitivity=True, all_strategy_risk_research=True)
                         if opts["suite"] == "v10":
                             overrides["v10_entry_filter"] = policy["entry_filter"]
