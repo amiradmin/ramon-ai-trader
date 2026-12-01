@@ -18,7 +18,7 @@ class RangeEdgeFadeV16DetectorTests(SimpleTestCase):
             "maximum_sell_close_location": 0.45,
             "minimum_buy_close_location": 0.55,
             "edge_buffer_atr": 0.30,
-            "touch_separation_bars": 2,
+            "touch_separation_bars": 1,
             "maximum_directional_efficiency": 0.35,
             "breakout_tolerance_atr": 0.10,
         }
