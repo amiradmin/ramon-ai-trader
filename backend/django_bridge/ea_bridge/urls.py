@@ -29,7 +29,10 @@ from . import real_performance_views, execution_quality_views, communication_pro
 
 from . import position_observer_views, forward_profiles_views
 
+from . import asia_shadow_views
+
 urlpatterns = [
+    path('research/asia-shadow/report', asia_shadow_views.report, name='ramon-asia-shadow-report'),
     path('research/forward-profiles', forward_profiles_views.page, name='ramon-forward-profiles'),
     path('research/forward-profiles/report', forward_profiles_views.report, name='ramon-forward-profiles-report'),
     path('research/position-management', position_observer_views.page, name='ramon-position-management'),
