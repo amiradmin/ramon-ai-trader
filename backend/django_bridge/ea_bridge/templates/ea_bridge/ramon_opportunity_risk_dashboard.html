@@ -32,6 +32,59 @@
       {% endif %}
     </article>
     {% endfor %}
+    <article id="asia-paper-card" class="card" style="border:1px solid #64748b">
+      <h3 style="font-size:14px;margin-top:0">TREND_PULLBACK_ASIA · PAPER ONLY</h3>
+      <p class="small">XAUUSD_l · H1 / M15 · 00:00–06:00 UTC</p>
+      <p id="asia-paper-status" class="small" role="status">Loading paper report…</p>
+      <pre id="asia-paper-metrics" style="white-space:pre-wrap;font:inherit"></pre>
+      <label class="small" for="asia-paper-progress">Monthly realized profit toward 50 account cents</label>
+      <progress id="asia-paper-progress" value="0" max="50" style="width:100%"></progress>
+      <details><summary>Frozen parameters</summary><p class="small">H1 SMA20/50; M15 SMA20 pullback; directional entry distance 0–0.35 ATR; one signal per UTC day; structural stop + 0.25 ATR buffer; stop distance 0.5–3.5 ATR; 2R target; +1R breakeven; 4-hour exit; risk target 0.5%, cap 1%; minimum lot 0.01; initial paper balance 1,000 account cents.</p></details>
+      <details><summary>Recent paper trades and signal diagnostics</summary><pre id="asia-paper-history" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto"></pre></details>
+      <p class="small">Quote-sampled execution; replay parity unverified. No live order authorization.</p>
+      <a class="btn" href="{% url 'ramon-asia-shadow-report' %}?download=1" style="display:inline-block;text-decoration:none">Download forward report ↓</a>
+    </article>
+    <script>
+    (() => {
+      const byId = id => document.getElementById(id);
+      let busy = false;
+      const fmt = n => typeof n === 'number' && Number.isFinite(n) ? n.toFixed(2) : '—';
+      async function refreshAsiaPaper() {
+        if (busy) return;
+        busy = true;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const response = await fetch("{% url 'ramon-asia-shadow-report' %}", {cache:"no-store",credentials:"same-origin",signal:controller.signal});
+          if (!response.ok || response.redirected) throw Error("Unavailable");
+          const d = await response.json(), m = d.summary;
+          if (!m || d.mode !== "PAPER_ONLY") throw Error("Invalid cohort");
+          byId("asia-paper-status").textContent = (m.report_fresh ? "Fresh" : "STALE") + " · " + d.reason + " · " + d.paper_status + " · Report age " + fmt(m.report_age_seconds) + "s";
+          byId("asia-paper-metrics").textContent = [
+            "Balance: "+fmt(d.balance)+" ¢",
+            "Equity: "+fmt(d.equity)+" ¢",
+            "Total realized PnL: "+fmt(m.net_profit)+" ¢",
+            "Monthly PnL ("+m.month_utc+" UTC): "+fmt(m.monthly_profit)+" / 50 ¢",
+            "Drawdown: "+fmt(d.max_drawdown_pct)+"%",
+            "Closed trades: "+m.closed_trades,
+            "Win rate: "+fmt(m.win_rate_pct)+(m.win_rate_pct===null?"":"%"),
+            "Profit factor: "+fmt(m.profit_factor),
+            "Position: "+(d.position?(d.position.side===1?"BUY":"SELL")+" "+fmt(d.position.volume)+" lots":"FLAT"),
+            "Signal calculation: "+(m.signal_evaluation_verified?"Evaluated":"Not yet evaluated")
+          ].join("\n");
+          byId("asia-paper-progress").value=Math.max(0,Math.min(50,m.monthly_profit));
+          byId("asia-paper-history").textContent=JSON.stringify({position:d.position,recent_trades:d.trades.slice(-10),recent_signals:d.signals.slice(-5),diagnostics:d.diagnostics||null},null,2);
+        } catch(e) {
+          byId("asia-paper-status").textContent="Paper report unavailable (staff login may be required)";
+          byId("asia-paper-metrics").textContent="No verified current values";
+          byId("asia-paper-progress").value=0;
+          byId("asia-paper-history").textContent="";
+        } finally {clearTimeout(timer);busy=false;}
+      }
+      refreshAsiaPaper();
+      setInterval(refreshAsiaPaper,10000);
+    })();
+    </script>
     <article id="strategy-card-fast-scalp" class="card strategy-card"><h3 style="font-size:14px;overflow-wrap:anywhere;margin-top:0">FAST_SCALP</h3><p class="small">Independent M1/M5 fast scalp strategy</p>
       <p class="small" id="strategy-fast-scalp">Checking status · Position status unavailable</p>
       <p class="small" id="scalp-authorization"></p><p class="small" id="scalp-sizing" role="status"></p>
