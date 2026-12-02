@@ -5,7 +5,22 @@ cd "$PROJECT_DIR"
 OUT_DIR="${RAMON_EXPORT_DIR:-$PROJECT_DIR/exports}"
 umask 077
 mkdir -p "$OUT_DIR"
-OUT="$OUT_DIR/ramon-market-data-$(date -u +%Y%m%dT%H%M%SZ).json.gz"
+# Serialize exports so concurrent runs cannot allocate the same version.
+exec 9>"$OUT_DIR/.ramon-export.lock"
+flock -x 9
+VERSION=$(python3 - "$OUT_DIR" <<'PY'
+import pathlib, re, sys
+versions = []
+for p in pathlib.Path(sys.argv[1]).glob('ramon-market-data-v*.json.gz'):
+    m = re.fullmatch(r'ramon-market-data-v(\d+)(?:-\d{8}T\d{6}Z)?\.json\.gz', p.name)
+    if m:
+        versions.append(int(m.group(1)))
+print(max(versions, default=0) + 1)
+PY
+)
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+OUT="$OUT_DIR/ramon-market-data-v$VERSION-$STAMP.json.gz"
+REVISION=$(git rev-parse HEAD 2>/dev/null || printf unknown)
 TMP=$(mktemp "$OUT_DIR/.ramon-export.XXXXXX")
 trap 'rm -f "$TMP" "$TMP.gz"' EXIT
 # Start infrastructure only, never the trading workers or Django web server.
@@ -48,7 +63,7 @@ docker compose run --rm --no-deps -T --entrypoint python \
     -e RAMON_SCALP_EXECUTION_ENABLED=0 \
     -e RAMON_REAL_EXECUTION_ENABLED=0 \
     django manage.py shell -c "$export_script" > "$TMP"
-python3 - "$TMP" <<'PY'
+python3 - "$TMP" "$VERSION" "$REVISION" <<'PY'
 import json, sys, pathlib
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
@@ -58,11 +73,15 @@ if marker not in s:
 data = json.loads(s.split(marker, 1)[1])
 if not any(d['count'] for d in data['datasets'].values()):
     raise SystemExit('Empty export.')
+data['export_version'] = int(sys.argv[2])
+data['schema_version'] = 1
+data['git_revision'] = sys.argv[3]
 p.write_text(json.dumps(data, ensure_ascii=False))
 if data['errors']:
     print('WARNING: some datasets were skipped:', ', '.join(data['errors']), file=sys.stderr)
 PY
 gzip -f "$TMP"
-mv "$TMP.gz" "$OUT"
+ln "$TMP.gz" "$OUT"
+rm -f "$TMP.gz"
 printf '\nExport saved: %s\n' "$OUT"
 ls -lh "$OUT"
