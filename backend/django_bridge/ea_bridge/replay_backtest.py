@@ -151,8 +151,11 @@ def _research_pipeline(setup, *, risk_percent=0.5, stop_buffer_atr=None, target_
         settings["enabled"]=(key==name)
     # Tune only the isolated research pipeline, never persisted/live thresholds.
     if opportunity_overrides:
-        allowed = {"min_impulse_atr", "min_retracement", "max_retracement", "zone_tolerance_atr", "regime_lookback"}
-        if setup != "TREND_PULLBACK" or not set(opportunity_overrides) <= allowed:
+        allowed = {
+            "TREND_PULLBACK": {"min_impulse_atr", "min_retracement", "max_retracement", "zone_tolerance_atr", "regime_lookback"},
+            "BREAKOUT_RETEST": {"rsi_overbought", "breakout_max_retest_bars", "breakout_retest_tolerance_atr", "breakout_lookback"},
+        }.get(setup, set())
+        if not set(opportunity_overrides) <= allowed:
             raise ValueError("Unsupported research opportunity overrides")
         pipeline.opportunities.config = replace(pipeline.opportunities.config, **opportunity_overrides)
     if minimum_opportunity_score is not None:
