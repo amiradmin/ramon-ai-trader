@@ -303,6 +303,19 @@ def _simulate(data, rows, progress=None):
     context_closes = {tf: _completed_trend_closes(rows, context_intervals[tf], interval)
                       for tf in confirmations}
     hours = experiment.get("hours") or research.get("entry_hours")
+    breakout_filter = data.get("breakout_v5_filter")
+    if breakout_filter is not None:
+        if setups != ["BREAKOUT_RETEST"] or timeframe != "M15" or research or experiment or exit_policy is not None:
+            raise ValueError("V5 filters require standalone M15 breakout research")
+        if not isinstance(breakout_filter, dict) or set(breakout_filter) - {"side", "hours"}:
+            raise ValueError("Invalid V5 filter")
+        direction_filter = breakout_filter.get("side")
+        hours = breakout_filter.get("hours")
+        if direction_filter not in (None, "BUY", "SELL"):
+            raise ValueError("Invalid V5 direction")
+        if hours is not None and (not isinstance(hours, (list, tuple)) or len(hours) != 2
+                or any(type(h) is not int for h in hours) or not 0 <= hours[0] < hours[1] <= 24):
+            raise ValueError("Invalid V5 UTC session")
     audit_enabled = research.get("missed_opportunity_audit", False)
     audit_records = {name: [] for name in setups}
     from .entry_filter_research import validate_filter, filter_reason
@@ -350,6 +363,9 @@ def _simulate(data, rows, progress=None):
             pos=state.get("pending")
             if pos is not None:
                 state["pending"]=None
+                if breakout_filter is not None and hours and not hours[0] <= (bar["time"] % 86400)//3600 < hours[1]:
+                    rejected(state,"RESEARCH","FILL_OUTSIDE_ENTRY_WINDOW",bar["time"])
+                    continue
                 if within and state["open"] is None and (not (research or exit_policy is not None) or not gap_before_bar):
                     entry=bar["open"]+(spread+slippage if pos["side"]=="BUY" else -slippage)
                     if (pos["side"]=="BUY" and pos["stop"]<entry<pos["target"]) or (pos["side"]=="SELL" and pos["target"]<entry<pos["stop"]):
